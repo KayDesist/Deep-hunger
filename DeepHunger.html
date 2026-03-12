@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DEEP HUNGER</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  canvas { display: block; }
+
+  /* ── SHARED SCREEN BASE ───────────────────────────── */
+  .screen {
+    display: none;
+    position: fixed;
+    inset: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    z-index: 100;
+    font-family: 'Press Start 2P', monospace;
+  }
+  .screen.active { display: flex; }
+
+  /* CRT scanlines on all screens */
+  .screen::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.10) 2px, rgba(0,0,0,0.10) 4px
+    );
+    pointer-events: none;
+    z-index: 200;
+  }
+
+  /* ── MAIN MENU ────────────────────────────────────── */
+  #menuScreen { background: rgba(0,4,18,0.72); }
+
+  .menu-title {
+    font-size: clamp(28px, 6vw, 52px);
+    color: #00e8ff;
+    text-shadow: 0 0 30px #00e8ffaa, 0 0 60px #00ccff40, 0 0 90px #0088ff20;
+    letter-spacing: 8px;
+    animation: titlePulse 3s ease-in-out infinite;
+    text-align: center;
+  }
+  @keyframes titlePulse {
+    0%,100% { text-shadow: 0 0 30px #00e8ffaa, 0 0 60px #00ccff40; }
+    50%      { text-shadow: 0 0 50px #00e8ffff, 0 0 90px #00ccff70, 0 0 130px #0088ff30; }
+  }
+
+  .menu-subtitle {
+    font-size: clamp(7px, 1.4vw, 10px);
+    color: rgba(100,210,255,0.45);
+    letter-spacing: 4px;
+    text-align: center;
+    margin-top: -8px;
+  }
+
+  .menu-shark-emoji {
+    font-size: clamp(48px, 10vw, 80px);
+    animation: sharkBob 2s ease-in-out infinite;
+    filter: drop-shadow(0 0 18px rgba(0,200,255,0.5));
+  }
+  @keyframes sharkBob {
+    0%,100% { transform: translateY(0) rotate(-3deg); }
+    50%      { transform: translateY(-12px) rotate(3deg); }
+  }
+
+  .menu-btn {
+    background: transparent;
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(10px, 2vw, 13px);
+    padding: 14px 36px;
+    cursor: pointer;
+    letter-spacing: 3px;
+    transition: all 0.12s;
+    width: min(280px, 80vw);
+    text-align: center;
+  }
+  .menu-btn.primary {
+    border: 2px solid #00ffcc;
+    color: #00ffcc;
+    text-shadow: 0 0 10px #00ffcc;
+    box-shadow: 0 0 16px #00ffcc25;
+  }
+  .menu-btn.primary:hover {
+    background: #00ffcc14;
+    box-shadow: 0 0 30px #00ffcc55;
+    transform: scale(1.03);
+  }
+  .menu-btn.secondary {
+    border: 2px solid #6688ff;
+    color: #6688ff;
+    text-shadow: 0 0 10px #6688ff;
+    box-shadow: 0 0 16px #6688ff25;
+  }
+  .menu-btn.secondary:hover {
+    background: #6688ff14;
+    box-shadow: 0 0 30px #6688ff55;
+    transform: scale(1.03);
+  }
+  .menu-btn.danger {
+    border: 2px solid #ff3333;
+    color: #ff3333;
+    text-shadow: 0 0 8px #ff3333;
+    box-shadow: 0 0 14px #ff333325;
+  }
+  .menu-btn.danger:hover {
+    background: #ff333314;
+    box-shadow: 0 0 28px #ff333360;
+    transform: scale(1.03);
+  }
+  .menu-btn.ghost {
+    border: 2px solid rgba(180,200,255,0.3);
+    color: rgba(180,200,255,0.5);
+    font-size: clamp(8px, 1.5vw, 10px);
+  }
+  .menu-btn.ghost:hover {
+    background: rgba(180,200,255,0.06);
+    color: rgba(180,200,255,0.8);
+    border-color: rgba(180,200,255,0.55);
+  }
+  .menu-btn:disabled { opacity: 0.45; cursor: default; transform: none !important; }
+
+  .press-start {
+    font-size: 9px;
+    color: rgba(0,255,200,0.4);
+    letter-spacing: 3px;
+    animation: blink-label 1.2s step-end infinite;
+  }
+
+  /* ── LEADERBOARD SCREEN ───────────────────────────── */
+  #lbScreen { background: rgba(0,4,18,0.94); }
+
+  /* ── GAME OVER SCREEN ────────────────────────────── */
+  #overlay { background: rgba(0,4,18,0.93); }
+
+  .game-over-title {
+    font-size: clamp(24px, 5vw, 40px);
+    color: #ff2222;
+    text-shadow: 0 0 24px #ff000099, 0 0 50px #ff000040;
+    letter-spacing: 6px;
+    animation: flicker 2s infinite;
+  }
+
+  @keyframes flicker {
+    0%, 90%, 100% { opacity: 1; }
+    91% { opacity: 0.5; }
+    92% { opacity: 1; }
+    95% { opacity: 0.2; }
+    96% { opacity: 1; }
+  }
+
+  .score-display {
+    font-size: clamp(10px, 2vw, 13px);
+    color: #00ffcc;
+    text-shadow: 0 0 12px #00ffcc;
+    text-align: center;
+    line-height: 2.2;
+  }
+
+  .divider {
+    width: min(420px, 90vw);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #00ffcc50, transparent);
+  }
+
+  .name-entry { text-align: center; }
+
+  .name-label {
+    display: block;
+    font-size: 9px;
+    color: #88aaff;
+    text-shadow: 0 0 8px #6688ff;
+    margin-bottom: 14px;
+    letter-spacing: 3px;
+    animation: blink-label 1s step-end infinite;
+  }
+  @keyframes blink-label {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0; }
+  }
+
+  #nameInput {
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid #00ffcc;
+    color: #00ffcc;
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(16px, 3vw, 22px);
+    text-align: center;
+    width: 220px;
+    text-transform: uppercase;
+    letter-spacing: 10px;
+    outline: none;
+    padding: 8px 0;
+    text-shadow: 0 0 12px #00ffcc;
+    caret-color: #00ffcc;
+  }
+
+  #submitBtn {
+    background: transparent;
+    border: 2px solid #00ffcc;
+    color: #00ffcc;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    padding: 10px 22px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    text-shadow: 0 0 8px #00ffcc;
+    box-shadow: 0 0 14px #00ffcc30;
+    transition: all 0.12s;
+  }
+  #submitBtn:hover:not(:disabled) { background: #00ffcc18; box-shadow: 0 0 24px #00ffcc60; }
+  #submitBtn:disabled { opacity: 0.5; cursor: default; }
+
+  .leaderboard { width: min(420px, 90vw); }
+
+  .lb-title {
+    font-size: 11px;
+    color: #ffd700;
+    text-shadow: 0 0 12px #ffa500;
+    text-align: center;
+    margin-bottom: 14px;
+    letter-spacing: 3px;
+  }
+
+  .lb-entry {
+    display: flex;
+    gap: 12px;
+    padding: 7px 14px;
+    font-size: 9px;
+    border-bottom: 1px solid rgba(0, 255, 200, 0.08);
+    align-items: center;
+  }
+  .lb-entry:nth-child(1) { color: #ffd700; text-shadow: 0 0 8px #ffaa00; }
+  .lb-entry:nth-child(2) { color: #c8c8c8; text-shadow: 0 0 6px #aaa; }
+  .lb-entry:nth-child(3) { color: #cd7f32; text-shadow: 0 0 6px #a0522d; }
+  .lb-entry:not(:nth-child(1)):not(:nth-child(2)):not(:nth-child(3)) { color: rgba(120, 200, 255, 0.7); }
+
+  .rank    { width: 32px; flex-shrink: 0; }
+  .lb-name { flex: 1; letter-spacing: 2px; }
+  .lb-time { flex-shrink: 0; }
+
+  .go-btn-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* hint */
+  #hint {
+    position: fixed;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: rgba(150, 220, 255, 0.5);
+    letter-spacing: 2px;
+    pointer-events: none;
+    transition: opacity 1s;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="hint">HOLD SPACE / CLICK TO SWIM</div>
+
+<!-- ── MAIN MENU ── -->
+<div id="menuScreen" class="screen active">
+  <div class="menu-shark-emoji">🦈</div>
+  <div class="menu-title">DEEP HUNGER</div>
+  <div class="menu-subtitle">AN UNDERWATER SURVIVAL GAME</div>
+  <div style="height:8px"></div>
+  <button class="menu-btn primary" onclick="startGame()">▶ &nbsp; PLAY</button>
+  <button class="menu-btn secondary" onclick="openMenuLB()">★ &nbsp; LEADERBOARD</button>
+  <div style="height:4px"></div>
+  <div class="press-start">HOLD SPACE OR CLICK TO SWIM</div>
+</div>
+
+<!-- ── LEADERBOARD (from menu) ── -->
+<div id="lbScreen" class="screen">
+  <div class="lb-title" style="font-size:13px;color:#00e8ff;text-shadow:0 0 14px #00e8ff;">★ TOP SURVIVORS ★</div>
+  <div class="divider"></div>
+  <div class="leaderboard">
+    <div id="lbScreenList"></div>
+  </div>
+  <div class="divider"></div>
+  <button class="menu-btn ghost" onclick="closeMenuLB()">◀ &nbsp; BACK</button>
+</div>
+
+<!-- ── GAME OVER ── -->
+<div id="overlay" class="screen">
+  <div class="game-over-title">GAME OVER</div>
+  <div id="deathReason" class="score-display" style="font-size:9px;color:#ff8844;text-shadow:0 0 10px #ff6600;"></div>
+  <div class="score-display">SURVIVED &nbsp; <span id="finalTime">00:00</span></div>
+  <div class="divider"></div>
+  <div class="name-entry">
+    <span class="name-label">▶ ENTER YOUR NAME ◀</span>
+    <input id="nameInput" type="text" maxlength="8" placeholder="______" spellcheck="false" autocomplete="off">
+  </div>
+  <button id="submitBtn" onclick="handleSubmit()">SUBMIT SCORE</button>
+  <div class="divider"></div>
+  <div class="leaderboard">
+    <div class="lb-title">★ TOP SURVIVORS ★</div>
+    <div id="lbList"></div>
+  </div>
+  <div class="go-btn-row">
+    <button class="menu-btn primary" onclick="restart()">▶ PLAY AGAIN</button>
+    <button class="menu-btn ghost" onclick="goToMenu()">⌂ MAIN MENU</button>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════
+//  DEEP HUNGER  —  Underwater Endless Runner
+//  Controls: Hold SPACE / Click / Touch to swim upward
+// ════════════════════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+const hint   = document.getElementById('hint');
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+canvas.width  = W;
+canvas.height = H;
+
+window.addEventListener('resize', () => {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = W;
+  canvas.height = H;
+  player.x = Math.min(player.x, W * 0.25);
+});
+
+// ── TUNING ──────────────────────────────────────────────────
+const FOOD_MAX        = 100;
+const FOOD_DRAIN      = 4.5;   // units / sec
+const GRAVITY         = 320;   // px / s²
+const SWIM_ACCEL      = -680;  // px / s² (upward)
+const MAX_VY          = 340;
+const GAME_SPEED      = 260;   // base world scroll px / s
+const SPAWN_BASE      = 1.6;   // seconds between fish spawns
+const BIG_FISH_CHANCE = 0.13;  // 13 %
+const FLOOR_H         = 68;    // height of sandy floor band
+const OBS_SPAWN_BASE  = 2.8;   // seconds between obstacle spawns
+const OBS_TYPES       = ['bottle','bottle','bottle','bottle','orca']; // weighted
+
+// ── GAME STATE ──────────────────────────────────────────────
+let state      = 'menu';
+let gameTime   = 0;
+let menuTime   = 0;
+let spawnTimer = 0;
+let obsTimer   = 0;
+let lastTs     = 0;
+let animId     = null;
+let leaderboard = [];
+let hintTimer   = 0;
+let deathReason = '';
+
+// ── PLAYER ──────────────────────────────────────────────────
+const player = {
+  x: 190, y: 0,
+  vy: 0,
+  w: 82, h: 36,
+  food: FOOD_MAX,
+  eatTimer: 0,
+  hearts: 3,
+  invincTimer: 0,   // seconds of post-hit invincibility
+};
+
+// ── INPUT ───────────────────────────────────────────────────
+let swimming = false;
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); swimming = true; }
+});
+document.addEventListener('keyup', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') swimming = false;
+});
+canvas.addEventListener('mousedown',  ()  => swimming = true);
+canvas.addEventListener('mouseup',    ()  => swimming = false);
+canvas.addEventListener('mouseleave', ()  => swimming = false);
+canvas.addEventListener('touchstart', e  => { e.preventDefault(); swimming = true;  }, { passive: false });
+canvas.addEventListener('touchend',   ()  => swimming = false);
+
+// ── FISH ────────────────────────────────────────────────────
+let fishArr = [];
+// ── OBSTACLES ───────────────────────────────────────────────
+let obstacleArr = [];
+
+function spawnFish() {
+  const big  = Math.random() < BIG_FISH_CHANCE;
+  const minY = H * 0.1;
+  const maxY = H - FLOOR_H - 24;
+  fishArr.push({
+    x:        W + 70,
+    y:        minY + Math.random() * (maxY - minY),
+    w:        big ? 68 : 28,
+    h:        big ? 32 : 16,
+    speed:    big ? 130 : 170 + Math.random() * 90,
+    big,
+    foodVal:  big ? 45 : 14,
+    hue:      big ? 38 + Math.random() * 12 : 168 + Math.random() * 60,
+    wobble:   Math.random() * Math.PI * 2,
+    wSpeed:   1.4 + Math.random() * 0.8,
+  });
+}
+
+function spawnObstacle() {
+  const type  = OBS_TYPES[Math.floor(Math.random() * OBS_TYPES.length)];
+  const minY  = H * 0.08;
+  const maxY  = H - FLOOR_H - 55;
+  const y     = minY + Math.random() * (maxY - minY);
+  if (type === 'bottle') {
+    obstacleArr.push({
+      type, x: W + 60, y,
+      w: 20, h: 46,
+      speed: 200 + Math.random() * 80,
+      angle: (Math.random() - 0.5) * 1.2,
+      spin:  (Math.random() - 0.5) * 1.8,
+    });
+  } else { // orca
+    obstacleArr.push({
+      type, x: W + 120, y: minY + Math.random() * (maxY - minY),
+      w: 110, h: 56,
+      speed: 160 + Math.random() * 60,
+      wobble: Math.random() * Math.PI * 2,
+      wSpeed: 0.9 + Math.random() * 0.5,
+    });
+  }
+}
+
+// ── PARTICLES ───────────────────────────────────────────────
+let particles = [];
+
+function spawnEatBurst(x, y, big) {
+  const n = big ? 18 : 9;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const s = 60 + Math.random() * (big ? 130 : 70);
+    particles.push({
+      type: 'eat', x, y,
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      r: big ? 4 + Math.random() * 4 : 2 + Math.random() * 3,
+      life: 1,
+      hue: big ? 40 : 175 + Math.random() * 45,
+    });
+  }
+}
+
+function spawnFloatText(x, y, text, big) {
+  particles.push({
+    type: 'text', x, y,
+    vx: 18, vy: -75,
+    life: big ? 1.6 : 1.2,
+    text, big,
+  });
+}
+
+function spawnHeartLostBurst(x, y) {
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const s = 80 + Math.random() * 120;
+    particles.push({
+      type: 'eat', x, y,
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      r: 3 + Math.random() * 3,
+      life: 1,
+      hue: 355 + Math.random() * 10,
+    });
+  }
+  particles.push({
+    type: 'text', x, y: y - 20,
+    vx: 0, vy: -90,
+    life: 1.4,
+    text: '💔 -1 HEART', big: false,
+  });
+}
+
+// ── BUBBLES ─────────────────────────────────────────────────
+let bubbles = [];
+
+function trySpawnBubble() {
+  if (Math.random() < 0.07) {
+    bubbles.push({
+      x:     Math.random() * W,
+      y:     H + 10,
+      r:     2 + Math.random() * 5,
+      speed: 38 + Math.random() * 44,
+      alpha: 0.12 + Math.random() * 0.28,
+      drift: (Math.random() - 0.5) * 28,
+    });
+  }
+}
+
+// ── BACKGROUND OBJECTS ──────────────────────────────────────
+let bgObjs = [];
+
+function makeBgObj(x) {
+  const layer = Math.random() < 0.42 ? 1 : 2;
+  const floorY = H - FLOOR_H;
+  return {
+    x,
+    y:     floorY - 2 - Math.random() * 60,
+    type:  ['coral','coral','rock','seaweed','seaweed'][Math.floor(Math.random()*5)],
+    size:  22 + Math.random() * 42,
+    layer,
+    hue:   [350, 285, 145][Math.floor(Math.random()*3)],
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+
+function initBgObjs() {
+  bgObjs = [];
+  for (let i = 0; i < 22; i++) {
+    bgObjs.push(makeBgObj(Math.random() * W * 1.6));
+  }
+}
+
+// ── DRAW: BACKGROUND ────────────────────────────────────────
+function drawBg() {
+  // deep gradient
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0,   '#001428');
+  g.addColorStop(0.3, '#001e3c');
+  g.addColorStop(0.7, '#001020');
+  g.addColorStop(1,   '#00060e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // light shafts from surface
+  ctx.save();
+  for (let i = 0; i < 7; i++) {
+    const rx = (i / 7) * W * 1.15 - W * 0.08;
+    const sg = ctx.createLinearGradient(rx, 0, rx + 90, H * 0.72);
+    sg.addColorStop(0, 'rgba(30,160,255,0.065)');
+    sg.addColorStop(1, 'rgba(30,160,255,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.moveTo(rx,        0);
+    ctx.lineTo(rx + 110,  0);
+    ctx.lineTo(rx + 175,  H * 0.72);
+    ctx.lineTo(rx + 65,   H * 0.72);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // surface glow
+  const sg2 = ctx.createLinearGradient(0, 0, 0, 70);
+  sg2.addColorStop(0, 'rgba(0,160,255,0.13)');
+  sg2.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sg2;
+  ctx.fillRect(0, 0, W, 70);
+
+  // ── SANDY FLOOR ──
+  const floorY = H - FLOOR_H;
+
+  // base sand gradient
+  const sandG = ctx.createLinearGradient(0, floorY, 0, H);
+  sandG.addColorStop(0,   '#c8a96e');
+  sandG.addColorStop(0.18,'#b8924a');
+  sandG.addColorStop(0.55,'#a07838');
+  sandG.addColorStop(1,   '#7a5828');
+  ctx.fillStyle = sandG;
+  ctx.fillRect(0, floorY, W, FLOOR_H);
+
+  // wavy top edge of sand
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, floorY);
+  const waveSegs = 28;
+  for (let i = 0; i <= waveSegs; i++) {
+    const wx = (i / waveSegs) * W;
+    const wy = floorY - 7 + Math.sin(i * 1.3 + gameTime * 0.6) * 5 + Math.sin(i * 2.7 + gameTime * 0.35) * 3;
+    i === 0 ? ctx.moveTo(wx, wy) : ctx.lineTo(wx, wy);
+  }
+  ctx.lineTo(W, floorY); ctx.lineTo(0, floorY); ctx.closePath();
+  const waveG = ctx.createLinearGradient(0, floorY - 14, 0, floorY + 8);
+  waveG.addColorStop(0, 'rgba(0,30,80,0)');
+  waveG.addColorStop(1, 'rgba(180,145,80,0.55)');
+  ctx.fillStyle = waveG;
+  ctx.fill();
+  ctx.restore();
+
+  // sand surface line highlight
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= waveSegs; i++) {
+    const wx = (i / waveSegs) * W;
+    const wy = floorY - 7 + Math.sin(i * 1.3 + gameTime * 0.6) * 5 + Math.sin(i * 2.7 + gameTime * 0.35) * 3;
+    i === 0 ? ctx.moveTo(wx, wy) : ctx.lineTo(wx, wy);
+  }
+  ctx.strokeStyle = 'rgba(220,185,110,0.6)';
+  ctx.lineWidth   = 2.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // sand ripple lines
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.strokeStyle = '#7a5020';
+  ctx.lineWidth   = 1.2;
+  for (let r = 0; r < 5; r++) {
+    const ry = floorY + 12 + r * 11;
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const rx2 = (i / 40) * W;
+      const ry2 = ry + Math.sin(i * 0.6 + r * 2.1 + gameTime * 0.18) * 3;
+      i === 0 ? ctx.moveTo(rx2, ry2) : ctx.lineTo(rx2, ry2);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // small sand pebbles/speckles
+  ctx.save();
+  ctx.globalAlpha = 0.35;
+  // seed-based so they don't flicker — use a fixed set
+  for (let i = 0; i < 55; i++) {
+    const px = ((i * 137.5 + 23) % 1) * W;   // pseudo-random but stable
+    const py = floorY + 8 + ((i * 91.3 + 7) % 1) * (FLOOR_H - 14);
+    const pr = 1.2 + ((i * 57.8) % 1) * 2.8;
+    ctx.fillStyle = i % 3 === 0 ? '#8a6030' : '#d4a862';
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // water-over-sand darkening at floor edge
+  const fogG = ctx.createLinearGradient(0, floorY - 30, 0, floorY + 6);
+  fogG.addColorStop(0, 'rgba(0,15,40,0)');
+  fogG.addColorStop(1, 'rgba(0,15,40,0.38)');
+  ctx.fillStyle = fogG;
+  ctx.fillRect(0, floorY - 30, W, 36);
+}
+
+// ── DRAW: BG OBJECTS ────────────────────────────────────────
+function drawBgObjs(t) {
+  bgObjs.sort((a,b) => a.layer - b.layer).forEach(o => {
+    ctx.save();
+    ctx.globalAlpha = o.layer === 1 ? 0.3 : 0.58;
+
+    if (o.type === 'coral') {
+      ctx.shadowColor = `hsl(${o.hue},78%,52%)`;
+      ctx.shadowBlur  = 10;
+      for (let j = 0; j < 3; j++) {
+        const bx = o.x + (j - 1) * (o.size * 0.38);
+        const bh = o.size * (0.6 + j * 0.14);
+        ctx.strokeStyle = `hsl(${o.hue},68%,42%)`;
+        ctx.lineWidth   = 3 - j * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(bx, o.y);
+        ctx.lineTo(bx, o.y - bh);
+        ctx.stroke();
+        ctx.fillStyle = `hsl(${o.hue},82%,58%)`;
+        ctx.beginPath();
+        ctx.arc(bx, o.y - bh, 4 + j * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (o.type === 'rock') {
+      ctx.fillStyle  = `hsl(220,14%,${10 + o.layer * 5}%)`;
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.ellipse(o.x, o.y + o.size * 0.22, o.size, o.size * 0.44, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else { // seaweed
+      ctx.strokeStyle = `hsl(142,58%,28%)`;
+      ctx.lineWidth   = 3;
+      ctx.shadowColor = `hsl(142,75%,34%)`;
+      ctx.shadowBlur  = 7;
+      ctx.beginPath();
+      ctx.moveTo(o.x, o.y);
+      const segs = 5;
+      for (let s = 1; s <= segs; s++) {
+        const sy = o.y - s * (o.size / segs);
+        const sx = o.x + Math.sin(t * 1.4 + o.phase + s * 0.55) * 9;
+        ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+// ── DRAW: BUBBLES ───────────────────────────────────────────
+function drawBubbles() {
+  bubbles.forEach(b => {
+    ctx.save();
+    ctx.globalAlpha = b.alpha;
+    ctx.strokeStyle = 'rgba(140,230,255,0.9)';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(210,248,255,0.35)';
+    ctx.beginPath();
+    ctx.arc(b.x - b.r * 0.28, b.y - b.r * 0.28, b.r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ── DRAW: SHARK ─────────────────────────────────────────────
+function drawShark(x, y, w, h, eatT, vy) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  const tilt   = Math.max(-0.38, Math.min(0.38, (vy / MAX_VY) * 0.42));
+  ctx.rotate(tilt);
+
+  const wagAmt = h * 0.28;
+  const wag    = Math.sin(Date.now() * 0.0085) * wagAmt;
+
+  // outer glow
+  ctx.shadowColor = 'rgba(0,190,255,0.22)';
+  ctx.shadowBlur  = 26;
+
+  // — TAIL —
+  ctx.fillStyle = '#3c5d7a';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.46, 0);
+  ctx.lineTo(-w * 0.74, wag - h * 0.56);
+  ctx.lineTo(-w * 0.6,  wag * 0.12);
+  ctx.lineTo(-w * 0.74, wag + h * 0.56);
+  ctx.closePath();
+  ctx.fill();
+
+  // — BODY —
+  ctx.fillStyle = '#4a6b8c';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, w * 0.52, h * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — BELLY —
+  ctx.fillStyle = '#bccdd8';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.06, h * 0.17, w * 0.37, h * 0.24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — DORSAL FIN —
+  ctx.fillStyle = '#365570';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.08, -h * 0.48);
+  ctx.lineTo( w * 0.12, -h * 0.94);
+  ctx.lineTo( w * 0.29, -h * 0.48);
+  ctx.closePath();
+  ctx.fill();
+
+  // — PECTORAL FIN —
+  ctx.fillStyle = '#365570';
+  ctx.beginPath();
+  ctx.moveTo( w * 0.04,  h * 0.12);
+  ctx.lineTo(-w * 0.01,  h * 0.66);
+  ctx.lineTo( w * 0.28,  h * 0.22);
+  ctx.closePath();
+  ctx.fill();
+
+  // — EYE —
+  ctx.shadowBlur = 0;
+  ctx.fillStyle  = '#16182e';
+  ctx.beginPath();
+  ctx.arc(w * 0.3, -h * 0.08, h * 0.125, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath();
+  ctx.arc(w * 0.32, -h * 0.11, h * 0.042, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — MOUTH —
+  const mOpen = eatT > 0 ? 0.52 : 0.14;
+  ctx.fillStyle = '#7a0000';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.49, h * 0.1, w * 0.1, h * mOpen * 0.46, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — TEETH (when eating) —
+  if (eatT > 0) {
+    ctx.fillStyle = '#f2f2f2';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.39 + i * 7,  h * 0.06);
+      ctx.lineTo(w * 0.43 + i * 7,  h * 0.26);
+      ctx.lineTo(w * 0.47 + i * 7,  h * 0.06);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+// ── DRAW: FISH ──────────────────────────────────────────────
+function drawFish(f, t) {
+  ctx.save();
+  ctx.translate(f.x, f.y + Math.sin(t * f.wSpeed + f.wobble) * 6);
+
+  if (f.big) {
+    ctx.shadowColor = `hsl(${f.hue},100%,60%)`;
+    ctx.shadowBlur  = 28;
+  } else {
+    ctx.shadowColor = `hsl(${f.hue},80%,60%)`;
+    ctx.shadowBlur  = 8;
+  }
+
+  // body
+  ctx.fillStyle = `hsl(${f.hue},76%,54%)`;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, f.w * 0.5, f.h * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // sheen on big fish
+  if (f.big) {
+    ctx.globalAlpha = 0.38;
+    ctx.fillStyle   = `hsl(${f.hue},90%,76%)`;
+    ctx.beginPath();
+    ctx.ellipse(-f.w * 0.04, -f.h * 0.1, f.w * 0.24, f.h * 0.2, -0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // tail
+  ctx.fillStyle = `hsl(${f.hue},64%,44%)`;
+  ctx.beginPath();
+  ctx.moveTo(-f.w * 0.44, 0);
+  ctx.lineTo(-f.w * 0.78, -f.h * 0.52);
+  ctx.lineTo(-f.w * 0.56,  0);
+  ctx.lineTo(-f.w * 0.78,  f.h * 0.52);
+  ctx.closePath();
+  ctx.fill();
+
+  // dorsal fin (big only)
+  if (f.big) {
+    ctx.fillStyle = `hsl(${f.hue},58%,40%)`;
+    ctx.beginPath();
+    ctx.moveTo(-f.w * 0.05, -f.h * 0.46);
+    ctx.lineTo( f.w * 0.12, -f.h * 0.88);
+    ctx.lineTo( f.w * 0.22, -f.h * 0.46);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // eye
+  ctx.shadowBlur = 0;
+  ctx.fillStyle  = '#111';
+  ctx.beginPath();
+  ctx.arc(f.w * 0.26, -f.h * 0.08, f.h * 0.17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(f.w * 0.28, -f.h * 0.12, f.h * 0.06, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ── DRAW: PARTICLES ─────────────────────────────────────────
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.save();
+    if (p.type === 'eat') {
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle   = `hsl(${p.hue},90%,65%)`;
+      ctx.shadowColor = `hsl(${p.hue},100%,70%)`;
+      ctx.shadowBlur  = 10;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.type === 'text') {
+      ctx.globalAlpha = Math.min(1, p.life);
+      ctx.font        = p.big ? '14px "Press Start 2P"' : '10px "Press Start 2P"';
+      ctx.fillStyle   = p.big ? '#ffd700' : '#00ffcc';
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur  = 12;
+      ctx.textAlign   = 'center';
+      ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.restore();
+  });
+}
+
+// ── DRAW: OBSTACLES ─────────────────────────────────────────
+function drawBottle(o) {
+  ctx.save();
+  ctx.translate(o.x, o.y);
+  ctx.rotate(o.angle);
+
+  // glow
+  ctx.shadowColor = 'rgba(80,220,180,0.5)';
+  ctx.shadowBlur  = 18;
+
+  const bw = o.w, bh = o.h;
+
+  // cap
+  ctx.fillStyle = 'rgba(60,180,80,0.92)';
+  ctx.fillRect(-bw * 0.22, -bh * 0.5, bw * 0.44, bh * 0.12);
+
+  // neck
+  ctx.fillStyle = 'rgba(130,220,190,0.55)';
+  ctx.beginPath();
+  ctx.roundRect(-bw * 0.18, -bh * 0.38, bw * 0.36, bh * 0.16, 3);
+  ctx.fill();
+
+  // body
+  ctx.fillStyle = 'rgba(100,210,175,0.45)';
+  ctx.strokeStyle = 'rgba(160,240,210,0.75)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-bw * 0.5, -bh * 0.22, bw, bh * 0.72, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // label
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(-bw * 0.36, -bh * 0.08, bw * 0.72, bh * 0.3);
+
+  // shine
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(-bw * 0.14, -bh * 0.12, bw * 0.08, bh * 0.18, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // warning glow ring when close
+  ctx.restore();
+}
+
+function drawOrca(o, t) {
+  ctx.save();
+  ctx.translate(o.x, o.y + Math.sin(t * o.wSpeed + o.wobble) * 9);
+  ctx.scale(-1, 1); // flip to face left (toward player)
+
+  const w = o.w, h = o.h;
+
+  // red danger glow
+  ctx.shadowColor = 'rgba(255,40,40,0.45)';
+  ctx.shadowBlur  = 32;
+
+  // — TAIL —
+  ctx.fillStyle = '#1a1a2e';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.44, 0);
+  ctx.lineTo(-w * 0.72, -h * 0.55);
+  ctx.lineTo(-w * 0.58,  h * 0.06);
+  ctx.lineTo(-w * 0.72,  h * 0.55);
+  ctx.closePath();
+  ctx.fill();
+
+  // — BODY —
+  ctx.fillStyle = '#111120';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, w * 0.52, h * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — WHITE BELLY PATCH —
+  ctx.fillStyle = '#e8eaf0';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.08, h * 0.18, w * 0.35, h * 0.26, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — WHITE EYE PATCH —
+  ctx.fillStyle = '#f0f0f4';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.22, -h * 0.14, w * 0.11, h * 0.12, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — DORSAL FIN (tall & iconic) —
+  ctx.fillStyle = '#111120';
+  ctx.beginPath();
+  ctx.moveTo( w * 0.02, -h * 0.48);
+  ctx.lineTo( w * 0.14, -h * 1.28);
+  ctx.lineTo( w * 0.32, -h * 0.48);
+  ctx.closePath();
+  ctx.fill();
+
+  // — PECTORAL FIN —
+  ctx.fillStyle = '#111120';
+  ctx.beginPath();
+  ctx.moveTo( w * 0.08,  h * 0.2);
+  ctx.lineTo(-w * 0.06,  h * 0.78);
+  ctx.lineTo( w * 0.3,   h * 0.3);
+  ctx.closePath();
+  ctx.fill();
+
+  // — EYE —
+  ctx.shadowBlur = 0;
+  ctx.fillStyle  = '#080810';
+  ctx.beginPath();
+  ctx.arc(w * 0.28, -h * 0.1, h * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath();
+  ctx.arc(w * 0.30, -h * 0.13, h * 0.035, 0, Math.PI * 2);
+  ctx.fill();
+
+  // — MOUTH (menacing) —
+  ctx.strokeStyle = '#cc1111';
+  ctx.lineWidth   = 2;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.38,  h * 0.05);
+  ctx.quadraticCurveTo(w * 0.52, h * 0.28, w * 0.38, h * 0.22);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ── DRAW: HUD ───────────────────────────────────────────────
+function drawHUD() {
+  const pct = player.food / FOOD_MAX;
+  ctx.save();
+
+  // ── Food Meter (top-left) ──
+  ctx.font      = '9px "Press Start 2P"';
+  ctx.fillStyle = '#00ffcc';
+  ctx.shadowColor = '#00ffcc';
+  ctx.shadowBlur  = 10;
+  ctx.fillText('HUNGER', 20, 28);
+
+  const bx = 20, by = 37, bw = 200, bh = 19;
+  ctx.fillStyle   = 'rgba(0,0,0,0.52)';
+  ctx.shadowBlur  = 0;
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = 'rgba(0,255,200,0.55)';
+  ctx.lineWidth   = 1.5;
+  ctx.strokeRect(bx, by, bw, bh);
+
+  const fillW    = Math.max(0, pct * (bw - 4));
+  const barColor = pct > 0.55 ? '#00ff88' : pct > 0.28 ? '#ffaa00' : '#ff3333';
+  ctx.fillStyle  = barColor;
+  ctx.shadowColor = barColor;
+  ctx.shadowBlur  = 14;
+  ctx.fillRect(bx + 2, by + 2, fillW, bh - 4);
+
+  // pulse when critical
+  if (pct < 0.28) {
+    const pulse = (Math.sin(Date.now() * 0.012) + 1) * 0.5;
+    ctx.globalAlpha = pulse * 0.45;
+    ctx.fillRect(bx + 2, by + 2, fillW, bh - 4);
+    ctx.globalAlpha = 1;
+  }
+
+  // small tick marks on bar
+  ctx.shadowBlur  = 0;
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth   = 1;
+  for (let i = 1; i < 4; i++) {
+    const tx = bx + (bw / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(tx, by + 2);
+    ctx.lineTo(tx, by + bh - 2);
+    ctx.stroke();
+  }
+
+  // ── Timer (top-center) ──
+  const mins = Math.floor(gameTime / 60).toString().padStart(2, '0');
+  const secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
+  ctx.font        = '20px "Press Start 2P"';
+  ctx.fillStyle   = '#ffffff';
+  ctx.shadowColor = 'rgba(100,210,255,0.9)';
+  ctx.shadowBlur  = 20;
+  ctx.textAlign   = 'center';
+  ctx.fillText(`${mins}:${secs}`, W / 2, 38);
+
+  ctx.font      = '7px "Press Start 2P"';
+  ctx.fillStyle = 'rgba(180,220,255,0.35)';
+  ctx.shadowBlur = 0;
+  ctx.fillText('DEEP HUNGER', W / 2, 56);
+
+  // ── Hearts (top-right) ──
+  const MAX_HEARTS  = 3;
+  const heartSize   = 26;
+  const heartGap    = 10;
+  const heartsW     = MAX_HEARTS * heartSize + (MAX_HEARTS - 1) * heartGap;
+  const hx0         = W - 20 - heartsW;
+  const hy          = 18;
+
+  ctx.font      = '8px "Press Start 2P"';
+  ctx.fillStyle = 'rgba(255,160,180,0.55)';
+  ctx.shadowBlur = 0;
+  ctx.textAlign  = 'right';
+  ctx.fillText('LIVES', W - 20, hy - 2);
+
+  for (let i = 0; i < MAX_HEARTS; i++) {
+    const cx  = hx0 + i * (heartSize + heartGap) + heartSize / 2;
+    const cy  = hy + heartSize * 0.72;
+    const alive = i < player.hearts;
+
+    // flicker last heart when on 1
+    let alpha = 1;
+    if (alive && player.hearts === 1) {
+      alpha = 0.45 + 0.55 * ((Math.sin(Date.now() * 0.015) + 1) / 2);
+    }
+    // flash all hearts during invincibility
+    if (player.invincTimer > 0) {
+      alpha *= 0.35 + 0.65 * ((Math.sin(Date.now() * 0.03) + 1) / 2);
+    }
+
+    ctx.save();
+    ctx.globalAlpha = alive ? alpha : 0.18;
+    drawHeart(cx, cy, heartSize * 0.52, alive);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawHeart(cx, cy, r, filled) {
+  ctx.save();
+  ctx.beginPath();
+  // start at the bottom tip, go up the right side, over the right lobe, down to center top, over left lobe, back to tip
+  ctx.moveTo(cx, cy + r);
+  ctx.bezierCurveTo(cx - r * 0.2, cy + r * 0.6,  cx - r * 1.2, cy + r * 0.1,  cx - r * 1.2, cy - r * 0.35);
+  ctx.bezierCurveTo(cx - r * 1.2, cy - r * 0.85,  cx - r * 0.7, cy - r * 1.1,  cx,           cy - r * 0.6);
+  ctx.bezierCurveTo(cx + r * 0.7, cy - r * 1.1,   cx + r * 1.2, cy - r * 0.85, cx + r * 1.2, cy - r * 0.35);
+  ctx.bezierCurveTo(cx + r * 1.2, cy + r * 0.1,   cx + r * 0.2, cy + r * 0.6,  cx,           cy + r);
+  ctx.closePath();
+
+  if (filled) {
+    ctx.fillStyle   = '#ff2255';
+    ctx.shadowColor = '#ff1144';
+    ctx.shadowBlur  = 18;
+    ctx.fill();
+    // inner shine
+    ctx.shadowBlur  = 0;
+    ctx.fillStyle   = 'rgba(255,180,200,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.3, cy - r * 0.35, r * 0.32, r * 0.22, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = 'rgba(255,60,100,0.35)';
+    ctx.lineWidth   = 1.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── UPDATE ──────────────────────────────────────────────────
+function update(dt) {
+  if (state !== 'playing') return;
+
+  gameTime   += dt;
+  spawnTimer += dt;
+  hintTimer  += dt;
+
+  if (hintTimer > 4) hint.style.opacity = '0';
+
+  // ── Player physics ──
+  player.vy += (swimming ? SWIM_ACCEL : GRAVITY) * dt;
+  player.vy  = Math.max(-MAX_VY, Math.min(MAX_VY, player.vy));
+  player.y  += player.vy * dt;
+
+  // boundary — ceiling clamp, floor = death
+  const ph     = player.h / 2;
+  const floorY = H - FLOOR_H;
+  if (player.y < ph)               { player.y = ph; player.vy = 0; }
+  if (player.y + ph >= floorY)     { deathReason = 'CRUSHED BY THE SEAFLOOR!'; die(); return; }
+
+  if (player.eatTimer > 0) player.eatTimer -= dt;
+
+  // ── Food drain (accelerates slightly over time) ──
+  const drain = FOOD_DRAIN + gameTime * 0.005;
+  player.food -= drain * dt;
+  if (player.food <= 0) { player.food = 0; deathReason = 'STARVED TO DEATH!'; die(); return; }
+
+  // ── Spawn fish (interval shrinks over time) ──
+  const interval = Math.max(0.65, SPAWN_BASE - gameTime * 0.008);
+  if (spawnTimer >= interval) {
+    spawnFish();
+    // occasionally spawn two fish close together
+    if (Math.random() < 0.25) setTimeout(spawnFish, 400);
+    spawnTimer = 0;
+  }
+
+  // ── Spawn obstacles ──
+  obsTimer += dt;
+  const obsInterval = Math.max(1.0, OBS_SPAWN_BASE - gameTime * 0.015);
+  if (obsTimer >= obsInterval) {
+    spawnObstacle(); // always spawn one
+    // 60% chance of a 2nd bottle staggered shortly after
+    if (Math.random() < 0.6) setTimeout(() => { if (state === 'playing') spawnObstacle(); }, 380);
+    // 30% chance of a 3rd
+    if (Math.random() < 0.3) setTimeout(() => { if (state === 'playing') spawnObstacle(); }, 720);
+    obsTimer = 0;
+  }
+
+  // ── Speed scalar — ramps up every second played ──
+  const speedScale = 1 + gameTime * 0.012; // +1.2% per second, ~2.2× at 1 min
+
+  // ── Fish movement + collision ──
+  fishArr = fishArr.filter(f => {
+    f.x -= f.speed * speedScale * dt;
+
+    const dx = Math.abs(f.x - player.x);
+    const dy = Math.abs(f.y - player.y);
+    if (dx < f.w * 0.5 + player.w * 0.42
+     && dy < f.h * 0.5 + player.h * 0.38) {
+      player.food     = Math.min(FOOD_MAX, player.food + f.foodVal);
+      player.eatTimer = 0.36;
+      spawnEatBurst(f.x, f.y, f.big);
+      spawnFloatText(f.x, f.y - 32, f.big ? `+${f.foodVal} BIG FISH!` : `+${f.foodVal}`, f.big);
+      return false;
+    }
+    return f.x > -90;
+  });
+
+  // ── Obstacle movement + collision ──
+  if (player.invincTimer > 0) player.invincTimer -= dt;
+
+  obstacleArr = obstacleArr.filter(o => {
+    o.x -= o.speed * speedScale * dt;
+    if (o.type === 'bottle') o.angle += o.spin * speedScale * dt;
+
+    const hitW = o.type === 'orca' ? o.w * 0.44 : o.w * 0.48;
+    const hitH = o.type === 'orca' ? o.h * 0.44 : o.h * 0.46;
+    const dx = Math.abs(o.x - player.x);
+    const dy = Math.abs(o.y - player.y);
+    if (dx < hitW + player.w * 0.38 && dy < hitH + player.h * 0.36
+        && player.invincTimer <= 0) {
+      player.hearts--;
+      player.invincTimer = 1.8;
+      spawnHeartLostBurst(player.x, player.y);
+      if (player.hearts <= 0) {
+        deathReason = o.type === 'orca' ? 'EATEN BY AN ORCA!' : 'CAUGHT IN PLASTIC!';
+        die();
+        return false;
+      }
+      return false; // remove the obstacle that hit us
+    }
+    return o.x > -130;
+  });
+
+  // ── Particles ──
+  particles = particles.filter(p => {
+    if (p.type === 'eat') {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.life -= 1.6 * dt;
+    } else {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.life -= dt;
+    }
+    return p.life > 0;
+  });
+
+  // ── Bubbles ──
+  trySpawnBubble();
+  bubbles = bubbles.filter(b => {
+    b.y -= b.speed * dt;
+    b.x += Math.sin(b.y * 0.022 + b.drift) * 0.5;
+    return b.y > -10;
+  });
+
+  // ── BG objects (parallax) ──
+  bgObjs.forEach(o => {
+    o.x -= GAME_SPEED * (o.layer === 1 ? 0.24 : 0.54) * dt;
+    if (o.x < -110) {
+      const floorY = H - FLOOR_H;
+      o.x    = W + 90 + Math.random() * 250;
+      o.y    = floorY - 2 - Math.random() * 60;
+      o.type = ['coral','coral','rock','seaweed','seaweed'][Math.floor(Math.random()*5)];
+    }
+  });
+}
+
+// ── DIE ─────────────────────────────────────────────────────
+function die() {
+  state = 'dead';
+  cancelAnimationFrame(animId);
+  showLeaderboard();
+}
+
+function showLeaderboard() {
+  document.getElementById('finalTime').textContent = fmtTime(gameTime);
+  document.getElementById('deathReason').textContent = deathReason;
+  renderLB();
+  document.getElementById('nameInput').disabled  = false;
+  document.getElementById('submitBtn').disabled  = false;
+  document.getElementById('submitBtn').textContent = 'SUBMIT SCORE';
+  showScreen('overlay');
+  setTimeout(() => document.getElementById('nameInput').focus(), 120);
+}
+
+function fmtTime(t) {
+  const m = Math.floor(t / 60).toString().padStart(2, '0');
+  const s = Math.floor(t % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// ── SCREEN NAVIGATION ───────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  if (id) document.getElementById(id).classList.add('active');
+}
+
+function startGame() {
+  cancelAnimationFrame(animId);
+  showScreen(null);
+  resetGameState();
+  state  = 'playing';
+  lastTs = performance.now();
+  animId = requestAnimationFrame(loop);
+}
+
+function goToMenu() {
+  cancelAnimationFrame(animId);
+  resetGameState();
+  state    = 'menu';
+  menuTime = 0;
+  showScreen('menuScreen');
+  lastTs = performance.now();
+  animId = requestAnimationFrame(menuLoop);
+}
+
+function openMenuLB() {
+  renderLBInto('lbScreenList');
+  showScreen('lbScreen');
+}
+
+function closeMenuLB() {
+  showScreen('menuScreen');
+}
+
+function resetGameState() {
+  gameTime   = 0;
+  spawnTimer = 0;
+  obsTimer   = 0;
+  hintTimer  = 0;
+  fishArr    = [];
+  obstacleArr = [];
+  particles  = [];
+  bubbles    = [];
+  swimming   = false;
+  deathReason = '';
+  hint.style.opacity = '1';
+  player.y           = H / 2;
+  player.vy          = 0;
+  player.food        = FOOD_MAX;
+  player.eatTimer    = 0;
+  player.hearts      = 3;
+  player.invincTimer = 0;
+}
+
+function renderLBInto(targetId) {
+  const list   = document.getElementById(targetId);
+  const sorted = [...leaderboard].sort((a,b) => b.time - a.time).slice(0, 8);
+  if (sorted.length === 0) {
+    list.innerHTML = `<div class="lb-entry" style="justify-content:center;color:rgba(120,160,220,0.45);font-size:8px;">NO SURVIVORS YET...</div>`;
+    return;
+  }
+  list.innerHTML = sorted.map((e, i) => `
+    <div class="lb-entry">
+      <span class="rank">${(i+1).toString().padStart(2,'0')}.</span>
+      <span class="lb-name">${e.name}</span>
+      <span class="lb-time">${fmtTime(e.time)}</span>
+    </div>
+  `).join('');
+}
+
+function renderLB() { renderLBInto('lbList'); }
+
+function handleSubmit() {
+  const inp  = document.getElementById('nameInput');
+  const name = inp.value.trim().toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0, 8);
+  if (!name) { inp.focus(); return; }
+  leaderboard.push({ name, time: gameTime });
+  renderLB();
+  inp.value = '';
+  inp.disabled = true;
+  const btn = document.getElementById('submitBtn');
+  btn.disabled     = true;
+  btn.textContent  = '✓ SAVED';
+}
+
+document.getElementById('nameInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); handleSubmit(); }
+});
+
+function restart() {
+  showScreen(null);
+  resetGameState();
+  state  = 'playing';
+  lastTs = performance.now();
+  animId = requestAnimationFrame(loop);
+}
+
+// ── MENU LOOP (animated background only) ─────────────────────
+function menuLoop(ts) {
+  const dt = Math.min((ts - lastTs) / 1000, 0.05);
+  lastTs = ts;
+  menuTime += dt;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // reuse game's bg draw — pass menuTime as the "gameTime" substitute
+  const savedGT = gameTime;
+  gameTime = menuTime;
+  drawBg();
+  drawBgObjs(menuTime);
+
+  // drift some ambient fish across the background slowly
+  trySpawnBubble();
+  bubbles = bubbles.filter(b => {
+    b.y -= b.speed * dt * 0.6;
+    b.x += Math.sin(b.y * 0.022 + b.drift) * 0.4;
+    return b.y > -10;
+  });
+  drawBubbles();
+  gameTime = savedGT;
+
+  if (state === 'menu') animId = requestAnimationFrame(menuLoop);
+}
+
+// ── MAIN LOOP ────────────────────────────────────────────────
+function loop(ts) {
+  const dt = Math.min((ts - lastTs) / 1000, 0.05);
+  lastTs = ts;
+
+  ctx.clearRect(0, 0, W, H);
+
+  drawBg();
+  drawBgObjs(gameTime);
+  drawBubbles();
+  fishArr.forEach(f => drawFish(f, gameTime));
+  obstacleArr.forEach(o => o.type === 'bottle' ? drawBottle(o) : drawOrca(o, gameTime));
+  drawParticles();
+  // flash shark during invincibility
+  if (player.invincTimer > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.65 * ((Math.sin(Date.now() * 0.04) + 1) / 2);
+    drawShark(player.x, player.y, player.w, player.h, player.eatTimer, player.vy);
+    ctx.restore();
+  } else {
+    drawShark(player.x, player.y, player.w, player.h, player.eatTimer, player.vy);
+  }
+  update(dt);
+  drawHUD();
+
+  if (state === 'playing') animId = requestAnimationFrame(loop);
+}
+
+// ── INIT ─────────────────────────────────────────────────────
+player.y = H / 2;
+initBgObjs();
+lastTs = performance.now();
+animId = requestAnimationFrame(menuLoop);
+</script>
+</body>
+</html>
